@@ -2,7 +2,7 @@
 // portal access before importing the calculation app. This is not encryption
 // or cloud storage: browser administrators can still inspect localStorage.
 const legacyKeys=['rigor-projects-v1','rigor-calculation-v1','rigor-library-v1','rigor-job-brief-v1','rigor-rate-defaults-v1'];
-const keys=[...legacyKeys,'rigor-document-profile-v1'];
+const keys=[...legacyKeys,'rigor-document-profile-v1','rigor-actual-hours-v1'];
 const imported='legacy-imported-v1';
 export function userStorageKey(userId){
  if(typeof userId!=='string'||!userId.trim()||userId.length>256)throw Error('Verifisert bruker mangler.');

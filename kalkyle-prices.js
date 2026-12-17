@@ -1,3 +1,4 @@
+import {poolMarketPurchases} from './kalkyle-purchase-pool.js?v=20261217-kalkyle2';
 // All imported prices are per calculation unit, NOK and excluding VAT.
 export const MAX_PRICE_AGE_DAYS = 30;
 export function readCsv(text) {
@@ -43,7 +44,7 @@ export function validatePrices(records) {
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)throw Error('Dato må være en gyldig dato i format ÅÅÅÅ-MM-DD.');
   if(!source||source.length>300)throw Error('Hver pris må ha en kilde.');
   if(r.valuta!=='NOK'||r.mva!=='ekskl'||!['m2','m','stk','rs'].includes(r.enhet))throw Error('Prisene må være NOK, ekskl. MVA, i m2, m, stk eller rs. Omregn pakningspriser før import.');
-  let market={};if(r.checked_at!==undefined){if(!Number.isFinite(Date.parse(r.checked_at))||!Number.isFinite(r.package_quantity)||r.package_quantity<=0||!Number.isSafeInteger(r.package_price_ex_vat_ore)||r.package_price_ex_vat_ore<0)throw Error('Ugyldig markedspris eller pakningsinnhold.');if(r.quantity_basis!==undefined&&!['unit','package'].includes(r.quantity_basis))throw Error('Ugyldig prisenhetsgrunnlag.');market={quantity_basis:r.quantity_basis||'package',checked_at:r.checked_at,package_quantity:r.package_quantity,package_price_ex_vat_ore:r.package_price_ex_vat_ore,original_unit:String(r.original_unit||'pakke')};}
+  let market={};if(r.checked_at!==undefined){if(!Number.isFinite(Date.parse(r.checked_at))||!Number.isFinite(r.package_quantity)||r.package_quantity<=0||!Number.isSafeInteger(r.package_price_ex_vat_ore)||r.package_price_ex_vat_ore<0)throw Error('Ugyldig markedspris eller pakningsinnhold.');if(r.quantity_basis!==undefined&&!['unit','package'].includes(r.quantity_basis))throw Error('Ugyldig prisenhetsgrunnlag.');market={quantity_basis:r.quantity_basis||'package',checked_at:r.checked_at,package_quantity:r.package_quantity,package_price_ex_vat_ore:r.package_price_ex_vat_ore,original_unit:String(r.original_unit||'pakke'),...(typeof r.marketProductId==='string'&&r.marketProductId.length<=300?{marketProductId:r.marketProductId}:{})};}
   keys.add(key);return {...market,prisnokkel:key,enhet:r.enhet,pris:price,kilde:source,dato:date,valuta:'NOK',mva:'ekskl'};
  });
 }
@@ -55,8 +56,8 @@ export function priceStatus(record,today=new Date().toISOString().slice(0,10)) {
 }
 export function applyPrices(rows,mode,records,today) {
  const catalog=new Map(records.map(r=>[r.prisnokkel,r]));
- return rows.map(original=>{
-  const r={...original,marketMaterialCost:undefined,marketPackages:undefined,marketPurchasedQuantity:undefined};
+ return poolMarketPurchases(rows.map(original=>{
+  const r={...original,marketMaterialCost:undefined,marketPackages:undefined,marketPurchasedQuantity:undefined,marketPurchaseSpec:undefined,marketSharedPurchase:undefined};
   if(mode==='example'&&r.needsExamplePrice&&!r.manualPrice)return {...r,material:0,priceSource:'Ingen eksempelpris',priceDate:'',priceIssue:'pris må registreres'};
   if(mode==='example')return {...r,material:r.manualPrice?r.material:(r.exampleMaterial??r.material),priceSource:r.manualPrice?'Manuelt satt':'Eksempelpris',priceDate:'',priceIssue:null};
   if(r.manualPrice){const status=!Number.isFinite(r.material)||r.material<0?'pris må registreres':r.manualPriceDate?priceStatus({dato:r.manualPriceDate},today):'gyldig';return {...r,priceSource:r.manualPriceSource||'Manuelt satt',priceDate:r.manualPriceDate||'',priceIssue:status==='gyldig'?null:status};}
@@ -64,6 +65,7 @@ export function applyPrices(rows,mode,records,today) {
   const p=catalog.get(r.priceKey);let status=priceStatus(p,today);
   const unit=(r.materialUnit||r.unit||'m²').replace('m²','m2');if(status==='gyldig'&&p.enhet!==unit)status='feil enhet';
   const purchase=status==='gyldig'&&mode==='market'&&p.checked_at&&p.quantity_basis!=='unit'?{marketPackages:Math.ceil((r.materialQuantity??r.quantity)/p.package_quantity),marketPurchasedQuantity:Math.ceil((r.materialQuantity??r.quantity)/p.package_quantity)*p.package_quantity,marketMaterialCost:Math.ceil((r.materialQuantity??r.quantity)/p.package_quantity)*p.package_price_ex_vat_ore/100}:status==='gyldig'&&mode==='market'&&p.checked_at&&p.enhet==='stk'?{marketPurchasedQuantity:Math.ceil(r.materialQuantity??r.quantity),marketMaterialCost:Math.ceil(r.materialQuantity??r.quantity)*p.pris}:{};
-  return {...r,...purchase,material:status==='gyldig'?p.pris:0,priceSource:(p?.kilde||'')+(p?.quantity_basis==='unit'?' · enhetspris; pakningsavrunding og frakt ikke inkludert':'')+(purchase.marketPackages!==undefined?' · kjøp '+purchase.marketPackages+' '+p.original_unit+' / '+purchase.marketPurchasedQuantity+' '+p.enhet+' · frakt ikke inkludert':''),priceDate:p?.dato||'',priceIssue:status==='gyldig'?null:status};
- });
+  const marketPurchaseSpec=status==='gyldig'&&mode==='market'&&p.checked_at&&purchase.marketPurchasedQuantity!==undefined?{product:p.marketProductId||r.priceKey,unit:p.enhet,size:p.quantity_basis!=='unit'?p.package_quantity:1,priceOre:p.quantity_basis!=='unit'?p.package_price_ex_vat_ore:null,price:p.quantity_basis!=='unit'?p.package_price_ex_vat_ore/100:p.pris,kind:p.quantity_basis!=='unit'?'package':'unit',originalUnit:p.original_unit,source:p.kilde,date:p.checked_at}:undefined;
+  return {...r,...purchase,marketPurchaseSpec,...(status==='gyldig'&&mode==='market'&&p.checked_at?{priceBasis:'product'}:{}),material:status==='gyldig'?p.pris:0,priceSource:(p?.kilde||'')+(p?.quantity_basis==='unit'?' · enhetspris; pakningsavrunding og frakt ikke inkludert':'')+(purchase.marketPackages!==undefined?' · kjøp '+purchase.marketPackages+' '+p.original_unit+' / '+purchase.marketPurchasedQuantity+' '+p.enhet+' · frakt ikke inkludert':''),priceDate:p?.dato||'',priceIssue:status==='gyldig'?null:status};
+ }));
 }

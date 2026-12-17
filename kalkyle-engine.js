@@ -1,4 +1,5 @@
 import {library,instantiate} from './kalkyle-library.js?v=20261007-arbeidstimer';
+import {rowRates} from "./kalkyle-rate-overrides.js?v=20261217-kalkyle2";
 // Illustrative rates only. Replace with RIGOR's maintained cost and time data.
 export const jobs = {
  roof: {name:'Bytte tak', options:[['removal','Rive eksisterende tekking',true],['underlay','Nytt undertak, sløyfer og lekter',true],['cover','Ny taktekking',true],['rig','Stillas og fallsikring',true],['waste','Transport og avfall',true]], uncertainty:'Beslag, takrenner, piper, takvinduer og råteskader er ikke inkludert. Avklar høyde, geometri og faktisk stillasbehov.'},
@@ -37,7 +38,7 @@ export function propose(s) {
 }
 export function calculate(rows,rates,area) {
  const hourly=rates.wage*(1+rates.direct/100)*(1+rates.indirect/100)/(rates.billing/100);
- const items=rows.map(r=>{const hours=r.enabled?r.quantity*r.hours*r.factor:0;const material=r.enabled?(r.marketMaterialCost??((r.materialQuantity??r.quantity)*r.material)):0;const labor=hours*hourly;const cost=material+labor;const laborPrice=labor*(1+rates.laborMarkup/100),materialPrice=material*(1+rates.materialMarkup/100);const price=materialPrice+laborPrice;return {...r,workHours:hours,laborPrice,materialPrice,cost,price};});
+ const items=rows.map(r=>{const hours=r.enabled?r.quantity*r.hours*r.factor:0;const material=r.enabled?(r.marketMaterialCost??((r.materialQuantity??r.quantity)*r.material)):0;const effectiveRates=rowRates(r,rates,hourly);const labor=hours*effectiveRates.hourlyCost;const cost=material+labor;const laborPrice=labor*(1+effectiveRates.laborMarkup/100),materialPrice=material*(1+effectiveRates.materialMarkup/100);const price=materialPrice+laborPrice;return {...r,effectiveRates,workHours:hours,laborPrice,materialPrice,cost,price};});
  const cost=items.reduce((a,r)=>a+r.cost,0),price=items.reduce((a,r)=>a+r.price,0),hours=items.reduce((a,r)=>a+r.workHours,0);
  return {items,hourly,cost,price,hours,profit:price-cost,vat:price*0.25,gross:price*1.25,perArea:price/area};
 }

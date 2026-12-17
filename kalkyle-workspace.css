@@ -184,3 +184,10 @@
 .kalkyle-app #material-list small{display:block;margin-top:5px;color:#626568;font-size:11px;overflow-wrap:anywhere}
 .kalkyle-app .completion-material-name{font-weight:600;color:#805d41}
 .kalkyle-app .row-material-name{display:block;margin-top:8px;color:#805d41;font-size:11px;overflow-wrap:anywhere}
+
+#rate-override-dialog{box-sizing:border-box;width:min(480px,calc(100vw - 32px));max-height:90dvh;overflow:auto;padding:clamp(16px,4vw,24px);border:1px solid #ddd5cd;border-radius:14px}
+#rate-override-dialog::backdrop{background:#25282b60}
+#rate-override-dialog h2{margin-top:0;font-size:1.3rem}
+#rate-override-dialog label{display:grid;gap:4px;margin:10px 0}
+#rate-override-dialog input{box-sizing:border-box;width:100%}
+#rate-override-dialog form>div{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}

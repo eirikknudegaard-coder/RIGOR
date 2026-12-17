@@ -37,6 +37,15 @@ export function materialForRow(row,{offers=[],bindings={},priceMode='market'}={}
   needsProduct:!chosen&&!(row.manualPrice&&text(row.manualProduct)),priceIssue:text(row.priceIssue),quantityIssue:materialQuantityMissing(row),materialNote:text(row.materialNote),
   price:!row.priceIssue&&finite(row.material)?row.material:null,
   cost:!row.priceIssue&&quantity!==null&&finite(row.material)?productChoice&&finite(row.marketMaterialCost)?row.marketMaterialCost:quantity*row.material:null,
-  priceSource:text(row.priceSource),priceDate:text(row.priceDate)};
+  priceSource:text(row.priceSource),priceDate:text(row.priceDate),sharedPurchase:row.marketSharedPurchase};
 }
-export function materialList(rows,options){return rows.map(row=>materialForRow(row,options)).filter(Boolean);}
+export function materialList(rows,options){
+ const list=rows.map(row=>materialForRow(row,options)).filter(Boolean),groups=new Map(),result=[];
+ for(const m of list){
+  const shared=m.sharedPurchase;
+  if(!shared){result.push(m);continue;}
+  if(!groups.has(shared.key)){const group={...m,quantity:0,purchaseQuantity:shared.purchased,packages:shared.packages,cost:shared.total,task:''};groups.set(shared.key,group);result.push(group);}
+  const group=groups.get(shared.key);group.quantity+=m.quantity;group.task+=(group.task?'; ':'')+m.task;
+ }
+ return result;
+}

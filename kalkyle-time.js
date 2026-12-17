@@ -1,6 +1,6 @@
-import {readCsv} from './kalkyle-prices.js';
+import {readCsv} from './kalkyle-prices.js?v=20261217-kalkyle2';
 import {library} from './kalkyle-library.js?v=20261008-ai-modes';
-import {timeFactor} from './kalkyle-engine.js?v=20261007-arbeidstimer';
+import {timeFactor} from './kalkyle-engine.js?v=20261217-kalkyle2';
 
 // Stable task identifiers also work for snapshots created before taskKey existed.
 export function templateTask(row){

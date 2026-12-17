@@ -1,6 +1,6 @@
-import {calculate} from './kalkyle-engine.js?v=20261007-arbeidstimer';
-import {rowCodes} from './kalkyle-codes.js?v=20261009-festemidler';
-import {materialList} from './kalkyle-materials.js?v=20261009-festemidler';
+import {calculate} from './kalkyle-engine.js?v=20261217-kalkyle2';
+import {rowCodes} from './kalkyle-codes.js?v=20261217-kalkyle2';
+import {materialList} from './kalkyle-materials.js?v=20261217-kalkyle2';
 import {materialQuantityMissing} from './kalkyle-accessories.js?v=20261009-festemidler';
 
 export const documentProfileKey='rigor-document-profile-v1';

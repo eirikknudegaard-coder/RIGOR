@@ -1,6 +1,6 @@
 import {codeRegister} from './kalkyle-code-register.js?v=20261007-avklaringer';
-import {calculate} from './kalkyle-engine.js?v=20261007-arbeidstimer';
-import {materialForRow} from './kalkyle-materials.js?v=20261009-festemidler';
+import {calculate} from './kalkyle-engine.js?v=20261217-kalkyle2';
+import {materialForRow} from './kalkyle-materials.js?v=20261217-kalkyle2';
 import {accessoryDefinitions,materialQuantityMissing} from './kalkyle-accessories.js?v=20261009-festemidler';
 
 // Identifiers belong to the template, so adding copies, sorting and AI selection
@@ -36,17 +36,18 @@ export function exportBasis({rows,rates,project={},offers=[],bindings={},priceMo
  ];
  if(kind==='purchase')return [
   ['Prosjektnummer','Prosjekt','Elementkode','Innkjøpskode','Oppgave','Produkt','Leverandørens varenummer','Leverandør','Butikk','Behovsmengde','Materialenhet','Kjøpsmengde','Pakninger','Pakningsenhet','Innkjøpspris kr/enhet ekskl. MVA','Innkjøpskostnad ekskl. MVA','Priskilde','Prisdato','Status'],
-  ...calc.items.filter(r=>r.priceKey||r.manualPrice).map(r=>{
+  ...calc.items.filter(r=>(r.priceKey||r.manualPrice)&&(!r.marketSharedPurchase||r.marketSharedPurchase.leader)).map(r=>{
    const m=material(r),offer=m?.productId?offers.find(o=>o.id===m.productId):null;
-   return [...prefix(r),rowCodes(r).purchase,r.name,m?.name||'',m?.supplierSku||'',m?.supplier||'',offer?.store_name||'',r.materialQuantity,r.materialUnit,m?.purchaseQuantity??r.materialQuantity,m?.packages??'',m&&m.packages!==null?m.packageUnit:'',r.material,r.marketMaterialCost??r.materialQuantity*r.material,r.priceSource,r.priceDate,'Planlagt innkjøp – frakt ikke inkludert'];
+   const shared=r.marketSharedPurchase;
+   return [...prefix(r),rowCodes(r).purchase,shared?r.name+' (samordnet med '+(shared.rows-1)+' andre poster)':r.name,m?.name||'',m?.supplierSku||'',m?.supplier||'',offer?.store_name||'',shared?.needed??r.materialQuantity,r.materialUnit,shared?.purchased??m?.purchaseQuantity??r.materialQuantity,shared?.packages??m?.packages??'',m&&m.packages!==null?m.packageUnit:'',r.material,shared?.total??r.marketMaterialCost??r.materialQuantity*r.material,r.priceSource,r.priceDate,'Planlagt innkjøp – frakt ikke inkludert'];
   })
  ];
  if(kind==='sale')return [
   ['Prosjektnummer','Prosjekt','Elementkode','Salgskode','Type','Oppgave','Mengde','Enhet','Pris kr/enhet ekskl. MVA','Sum ekskl. MVA','MVA %','Priskilde','Prisdato'],
   ...calc.items.flatMap(r=>{
    const base=[...prefix(r),rowCodes(r).sale];const lines=[];
-   if(r.workHours>0)lines.push([...base,'Arbeid',r.name,r.workHours,'t',calc.hourly*(1+rates.laborMarkup/100),r.laborPrice,25,r.timeSource||'Registrert','']);
-   if(r.priceKey||r.manualPrice){const m=material(r),q=r.marketPurchasedQuantity??r.materialQuantity;lines.push([...base,'Materiale / avsetning',m?.name||r.name,q,r.materialUnit,q?r.materialPrice/q:0,r.materialPrice,25,r.priceSource,r.priceDate]);}
+   if(r.workHours>0)lines.push([...base,'Arbeid',r.name,r.workHours,'t',r.effectiveRates.hourlySale,r.laborPrice,25,r.timeSource||'Registrert','']);
+   if(r.priceKey||r.manualPrice){const m=material(r),q=r.marketSharedPurchase?r.materialQuantity:(r.marketPurchasedQuantity??r.materialQuantity);lines.push([...base,'Materiale / avsetning',m?.name||r.name,q,r.materialUnit,q?r.materialPrice/q:0,r.materialPrice,25,r.priceSource,r.priceDate]);}
    return lines;
   })
  ];

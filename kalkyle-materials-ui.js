@@ -1,4 +1,4 @@
-import {materialList} from './kalkyle-materials.js?v=20261009-festemidler';
+import {materialList} from './kalkyle-materials.js?v=20261217-kalkyle2';
 const number=value=>Number.isFinite(value)?new Intl.NumberFormat('nb-NO',{maximumFractionDigits:2}).format(value):'—';
 const money=value=>Number.isFinite(value)?new Intl.NumberFormat('nb-NO',{style:'currency',currency:'NOK'}).format(value):'—';
 const el=(tag,value)=>{const node=document.createElement(tag);if(value)node.textContent=value;return node;};
