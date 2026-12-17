@@ -12,7 +12,9 @@ on:
       - 'market-byggmax-core.js'
       - '.github/workflows/public-prices.yml'
   schedule:
-    - cron: '19 */6 * * *'
+    # Offset from the previous schedule; GitHub reactivates an inactivity-disabled
+    # scheduled workflow when a maintainer commits a cron change. Keep frequency.
+    - cron: '23 */6 * * *'
   workflow_dispatch:
 permissions:
   actions: read
