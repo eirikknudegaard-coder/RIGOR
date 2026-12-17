@@ -1,0 +1,4 @@
+# Samordnet pakningskjøp i kalkyle
+En kalkyle antas å bli bestilt samlet: når flere valgte poster bruker nøyaktig samme dokumenterte markedsvare, enhet, pakningsstørrelse, pris, kilde og kontrolltid, summeres behovet før hele pakninger avrundes. SKU fra valgt tilbud følger prisgrunnlaget. Ulike priser/leverandører, manuelle priser, referansemedianer eller usikre varevalg blandes ikke. Ved separate leveranser/ordre må disse ligge i separate kalkyler eller prises eksplisitt.
+Kostnaden fordeles matematisk etter forbruket på oppgavene, slik at ulike materialpåslag kan brukes per oppgave. Materiallisten og innkjøps-CSV viser ett felles kjøp med samlet behov og hele pakninger. Salgsgrunnlaget priser de respektive forbruksmengdene. Kjent delsum og omfang av avklaring opprettholdes.
+Eksempel: 40 + 40 skruer, 100/pakke, 100 kr/pakke ekskl. MVA. Én pakke til 100 kr, 50 kr kost på hver av to like oppgaver. Frakt og separate leveranser inngår ikke.

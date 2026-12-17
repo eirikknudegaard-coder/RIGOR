@@ -1,13 +1,15 @@
-import {materialList} from './kalkyle-materials.js?v=20261009-festemidler';
-import {calculate,roofGeometry,timeFactor} from './kalkyle-engine.js?v=20261007-arbeidstimer';
+import {rowRates} from './kalkyle-rate-overrides.js?v=20261217-kalkyle2';
+import {poolMarketPurchases} from './kalkyle-purchase-pool.js?v=20261217-kalkyle2';
+import {materialList} from './kalkyle-materials.js?v=20261217-kalkyle2';
+import {calculate,roofGeometry,timeFactor} from './kalkyle-engine.js?v=20261217-kalkyle2';
 import {instantiate} from './kalkyle-library.js?v=20261008-ai-modes';
 import {synchronizeAccessories,materialQuantityMissing} from './kalkyle-accessories.js?v=20261009-festemidler';
-import {applyPrices} from './kalkyle-prices.js?v=20261009-qa';
-import {applyTimeCatalog} from './kalkyle-time.js?v=20261008-ai-modes';
+import {applyPrices} from './kalkyle-prices.js?v=20261217-kalkyle2';
+import {applyTimeCatalog} from './kalkyle-time.js?v=20261217-kalkyle2';
 import {uniqueAssistantRows} from './kalkyle-task-overlap.js?v=20261007-overlapp';
 import {annotateAiMaterial,matchesAiMaterial} from './kalkyle-ai-material.js?v=20261009-qa';
-import {applyDetailedMaterialPrices} from './kalkyle-market-reference.js?v=20261009-festemidler';
-import {roofConsumption} from './kalkyle-engine.js?v=20261007-arbeidstimer';
+import {applyDetailedMaterialPrices} from './kalkyle-market-reference.js?v=20261217-kalkyle2';
+import {roofConsumption} from './kalkyle-engine.js?v=20261217-kalkyle2';
 import {conversionSettings} from './kalkyle-mode-transition.js?v=20261009-qa';
 export const EXPERIENCE_TYPES=['complete','material','hours','allowance'];
 export const EXPERIENCE_SOURCES=['manual_experience','historical_job','completed_project','public_source','market_data'];
@@ -28,9 +30,10 @@ const costRow=(quantity,material,hours=0,factor=1)=>({enabled:true,quantity,mate
 export function buildSimpleEstimate({proposal,context,library,rates,settings,priceMode,prices=[],timeCatalog=[],existingRows=[],offers=[],bindings={}}){
  existingRows=existingRows.filter(row=>!row.wizardGenerated||row.userEdited);
  if(!rates||!['wage','direct','indirect','billing','laborMarkup','materialMarkup'].every(k=>Number.isFinite(rates[k])&&rates[k]>=0)||rates.billing<=0||rates.billing>100)throw Error('Kontroller prosjektets timepris og påslag.');
- const sources=[],uncertainties=[],items=[],materials=[];let low=0,high=0,hoursLow=0,hoursHigh=0,materialLow=0,materialHigh=0,otherLow=0,otherHigh=0;
+ const sources=[],uncertainties=[],items=[],materials=[],pooledDetails=[];let low=0,high=0,hoursLow=0,hoursHigh=0,materialLow=0,materialHigh=0,otherLow=0,otherHigh=0;
  const budgetSettings=conversionSettings(settings,context);
- const occupied=new Set();
+ const occupied=new Set(),projectHourly=calculate([],rates,1).hourly;
+ const materialSale=rows=>rows.filter(r=>r.enabled&&!r.priceIssue).reduce((sum,r)=>sum+(r.marketMaterialCost??r.materialQuantity*r.material)*(1+rowRates(r,rates,projectHourly).materialMarkup/100),0);
  const records=(context.priceBasis?.experienceRates||[]).map(rate=>validateExperienceRate(rate,library));
  for(const item of proposal.items.filter(i=>i.scope!=='optional').sort((a,b)=>Number(a.scope!=='requested')-Number(b.scope!=='requested'))){
   const element=library.find(e=>e.id===item.elementId);if(!element)throw Error('Ukjent bibliotekpost.');
@@ -65,25 +68,28 @@ export function buildSimpleEstimate({proposal,context,library,rates,settings,pri
    detail=applyDetailedMaterialPrices(detail.map(r=>roofConsumption(r.materialOnly?r:annotateAiMaterial(r,context.facts,offers),budgetSettings)),{mode:priceMode==='example'?'market':priceMode,importedPrices:priceMode==='import'?prices:[],marketPrices:priceMode==='market'?prices:[],offers,bindings,detailed:true});
    if(detail.some(r=>r.enabled&&materialQuantityMissing(r))){complete=false;missing.push('Mengder for festemidler / tilbehør må avklares');}
    if(priceMode==='market')detail=detail.map(r=>{const offer=offers.find(o=>o.id===bindings[r.priceKey]);return !r.manualPrice&&r.aiSpecification&&offer&&!matchesAiMaterial(r,offer)?{...r,material:0,marketMaterialCost:undefined,priceIssue:'Valgt vare passer ikke oppgitt spesifikasjon'}:r;});
-   materials.push(...materialList(detail,{offers,bindings,priceMode}).map(material=>({...material,quantity:quantity===null?null:material.quantity,purchaseQuantity:quantity===null?null:material.purchaseQuantity})));
-   const hr=record('hours');
-   if(hr){workLow=quantity*hr.min;workHigh=quantity*hr.max;sources.push(hr);}
+   detail=poolMarketPurchases(detail);
+   // Material rows with a fixed experience price are not a physical product order.
+   // Only rows whose actual catalog cost is included in the budget are poolable.
+   if(record('material'))materials.push(...materialList(detail,{offers,bindings,priceMode}));
+   else pooledDetails.push({index:items.length,rows:detail});
+   const hr=record('hours');let laborSaleLow=0,laborSaleHigh=0;
+   if(hr){workLow=quantity*hr.min;workHigh=quantity*hr.max;laborSaleLow=workLow*projectHourly*(1+rates.laborMarkup/100);laborSaleHigh=workHigh*projectHourly*(1+rates.laborMarkup/100);sources.push(hr);}
    else{
-    const timed=detail.filter(r=>!r.requiresTime);const time=calculate(timed.map(r=>({...r,material:0,marketMaterialCost:0})),rates,1);workLow=workHigh=time.hours;
+    const timed=detail.filter(r=>!r.requiresTime);const time=calculate(timed.map(r=>({...r,material:0,marketMaterialCost:0})),rates,1);workLow=workHigh=time.hours;laborSaleLow=laborSaleHigh=time.items.reduce((sum,r)=>sum+r.laborPrice,0);
     sources.push(...timed.map(r=>({type:'hours',source:r.timeSource,date:'',confidence:r.timeEstimate?'low':'medium',notes:r.timeNote||''})));
     if(timed.length!==detail.length){complete=false;missing.push('Grunntid mangler');}
    }
-   const mr=record('material');
-   if(mr){matLow=quantity*mr.min;matHigh=quantity*mr.max;sources.push(mr);}
+   const mr=record('material');let matSaleLow=0,matSaleHigh=0;
+   if(mr){matLow=quantity*mr.min;matHigh=quantity*mr.max;matSaleLow=matLow*(1+rates.materialMarkup/100);matSaleHigh=matHigh*(1+rates.materialMarkup/100);sources.push(mr);}
    else{
     const priced=detail.filter(r=>r.enabled&&!r.priceIssue);
-    matLow=matHigh=priced.reduce((sum,r)=>sum+(r.marketMaterialCost??r.materialQuantity*r.material),0);
+    matLow=matHigh=priced.reduce((sum,r)=>sum+(r.marketMaterialCost??r.materialQuantity*r.material),0);matSaleLow=matSaleHigh=materialSale(priced);
     sources.push(...priced.filter(r=>r.priceKey).map(r=>({type:'material',source:r.priceSource,date:r.priceDate,confidence:'medium'})));
     if(priced.length!==detail.filter(r=>r.enabled).length){complete=false;missing.push('Materialgrunnlag mangler');}
    }
    const allowance=record('allowance');
-   const subtotal=(work,material,extra)=>calculate([costRow(1,material+extra,work)],rates,1).price;
-   totalLow=subtotal(workLow,matLow,allowance?.min||0);totalHigh=subtotal(workHigh,matHigh,allowance?.max||0);
+   totalLow=laborSaleLow+matSaleLow+(allowance?.min||0)*(1+rates.materialMarkup/100);totalHigh=laborSaleHigh+matSaleHigh+(allowance?.max||0)*(1+rates.materialMarkup/100);
    if(allowance){sources.push(allowance);otherLow+=allowance.min;otherHigh+=allowance.max;other=allowance.max;}
   }
   low+=totalLow;high+=totalHigh;hoursLow+=workLow;hoursHigh+=workHigh;materialLow+=matLow;materialHigh+=matHigh;
@@ -91,6 +97,17 @@ export function buildSimpleEstimate({proposal,context,library,rates,settings,pri
   if(savedScope.length)missing.push('Eksisterende oppgaver bruker sine lagrede mengder, priser og grunntider');
   items.push({elementId:element.id,name:element.name,quantity,unit:element.unit,priceMin:totalLow,priceMax:totalHigh,hoursMin:workLow,hoursMax:workHigh,materialMin:matLow,materialMax:matHigh,other,complete,notes:missing});
  }
+ // Aggregate the physical SKU across all budget elements, not only each element.
+ const combined=poolMarketPurchases(pooledDetails.flatMap(group=>group.rows));
+ let offset=0;
+ for(const group of pooledDetails){
+  const item=items[group.index],after=combined.slice(offset,offset+group.rows.length);offset+=group.rows.length;
+  const amount=rows=>rows.filter(r=>r.enabled&&!r.priceIssue).reduce((sum,r)=>sum+(r.marketMaterialCost??r.materialQuantity*r.material),0);
+  const difference=amount(after)-amount(group.rows),saleDifference=materialSale(after)-materialSale(group.rows);
+  item.materialMin+=difference;item.materialMax+=difference;item.priceMin+=saleDifference;item.priceMax+=saleDifference;
+  materialLow+=difference;materialHigh+=difference;low+=saleDifference;high+=saleDifference;
+ }
+ materials.push(...materialList(combined,{offers,bindings,priceMode}));
  const total=value=>calculate([costRow(1,value)],noMarkup(rates),1);
  const a=total(low),b=total(high),complete=items.length>0&&items.every(i=>i.complete);
  return {status:complete?'budget':'partial',items,materials,hours:{min:hoursLow,max:hoursHigh},material:{min:materialLow,max:materialHigh},other:{min:otherLow,max:otherHigh},price:{min:a.price,max:b.price},gross:{min:a.gross,max:b.gross},sources,assumptions:context.assumptions,uncertainties:[...context.uncertainties,...uncertainties],confidence:sources.some(s=>s.confidence==='low')||!complete?'low':'medium'};

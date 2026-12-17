@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-const {parseCsv,validatePrices,priceStatus,applyPrices}=await import('data:text/javascript;base64,'+readFileSync(new URL('../kalkyle-prices.js',import.meta.url)).toString('base64'));
+import {parseCsv,validatePrices,priceStatus,applyPrices} from '../kalkyle-prices.js';
 const header='prisnokkel;enhet;pris;kilde;dato;valuta;mva\n';
 const row='roof.cover.metal;m2;123,45;"Leverandør; Oslo";2026-10-05;NOK;ekskl';
 const prices=parseCsv(header+row);

@@ -1,10 +1,10 @@
-import {materialForRow} from './kalkyle-materials.js?v=20261009-festemidler';
+import {materialForRow} from './kalkyle-materials.js?v=20261217-kalkyle2';
 import {accessoryRecipes,materialQuantityMissing} from './kalkyle-accessories.js?v=20261009-festemidler';
 const money=n=>Number.isFinite(n)?new Intl.NumberFormat('nb-NO',{style:'currency',currency:'NOK',maximumFractionDigits:2}).format(n):'—';
 const number=n=>Number.isFinite(n)?new Intl.NumberFormat('nb-NO',{maximumFractionDigits:2}).format(n):'—';
 const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text)node.textContent=text;if(cls)node.className=cls;return node;};
 
-export function renderCompletion(target,{rows,priceMode,offers=[],bindings={},hourly=null,onMarket,onPrice,onQuantity,onMaterialQuantity,onAccessoryRecipe,onExclude,onTime,onDetails}){
+export function renderCompletion(target,{rows,priceMode,offers=[],bindings={},hourlyForRow=()=>null,onMarket,onPrice,onQuantity,onMaterialQuantity,onAccessoryRecipe,onExclude,onTime,onDetails}){
  target.replaceChildren();const selected=rows.filter(r=>r.enabled);
  if(!selected.length){target.append(el('p','Velg arbeid eller legg til oppgaver fra biblioteket.','muted'));return;}
  const missing=selected.filter(r=>r.priceIssue||r.requiresTime||r.requiresQuantity&&r.quantity===0||materialQuantityMissing(r));
@@ -33,7 +33,7 @@ export function renderCompletion(target,{rows,priceMode,offers=[],bindings={},ho
     const label=el('label','Arbeidsmengde ('+row.unit+')');const input=el('input');input.type='number';input.min='.01';input.max='1000000';input.step='any';input.setAttribute('aria-label','Avklar mengde '+row.name);input.onchange=()=>{if(input.checkValidity()&&input.value)onQuantity(row,Number(input.value));};label.append(input);card.append(label);
    }
    if(!row.materialOnly&&!row.requiresTime&&Number.isFinite(row.quantity*row.hours*row.factor)){
-    const hours=row.quantity*row.hours*row.factor;
+    const hours=row.quantity*row.hours*row.factor,hourly=hourlyForRow(row);
     card.append(el('p',number(hours)+' beregnede timer · '+number(row.quantity)+' '+row.unit+' × '+number(row.hours)+' t/'+row.unit+' × '+number(row.factor),'completion-work-hours'));
     if(hourly!==null&&Number.isFinite(hourly))card.append(el('p','Arbeidspris: '+money(hours*hourly)+' ekskl. MVA · '+money(hourly)+'/t inkl. arbeidspåslag','completion-labor-price'));
     card.append(el('p',row.timeSource||'Registrert grunntid','muted'));
